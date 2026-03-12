@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hadoop MapReduce Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Fira+Code&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f1f5f9; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .phase-card { transition: all 0.4s ease; border: 1px solid rgba(255, 255, 255, 0.05); }
+        .phase-active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.05); box-shadow: 0 0 30px rgba(56, 189, 248, 0.1); }
+        .data-packet { font-family: 'Fira Code', monospace; font-size: 11px; animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        .shimmer { background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.1), transparent); background-size: 200% 100%; animation: shimmer 2s infinite; }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+
+        .insight-box { border-top: 3px solid transparent; transition: all 0.3s ease; }
+        .insight-active { border-top-color: #38bdf8; background-color: rgba(56, 189, 248, 0.05); opacity: 1; }
+        .insight-inactive { opacity: 0.3; filter: grayscale(1); }
+    </style>
+</head>
+<body class="p-6 min-h-screen">
+    <div class="max-w-[1600px] mx-auto">
+        <header class="flex justify-between items-center mb-8 border-b border-slate-800 pb-6">
+            <div>
+                <h1 class="text-2xl font-bold">🐘 Hadoop MapReduce Visualizer</h1>
+                <p class="text-slate-400 text-sm">Cloud Computing Project | 3rd Year CS</p>
+            </div>
+            <div class="flex gap-3">
+                <input id="inputData" type="text" placeholder="Enter words..." class="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm outline-none w-64 focus:border-sky-500">
+                <button onclick="executeJob()" id="runBtn" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-6 py-2 rounded-lg transition shadow-lg shadow-sky-500/20">Run Simulation</button>
+            </div>
+        </header>
+
+        <!-- TOP SECTION: Simulation Pipeline (Horizontal) -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <!-- Phase 1: Split -->
+            <div id="phase-1" class="phase-card glass rounded-2xl p-5 h-[400px] flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-sm font-bold uppercase text-slate-500">1. Data Split</h3>
+                    <p class="text-[10px] text-slate-400 mt-1 uppercase tracking-wider">HDFS Storage</p>
+                </div>
+                <div id="hdfs-blocks" class="space-y-2 flex-grow custom-scroll overflow-y-auto"></div>
+            </div>
+
+            <!-- Phase 2: Map -->
+            <div id="phase-2" class="phase-card glass rounded-2xl p-5 h-[400px] flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-sm font-bold uppercase text-slate-500">2. Map Nodes</h3>
+                    <p class="text-[10px] text-slate-400 mt-1 uppercase tracking-wider">Task Workers</p>
+                </div>
+                <div id="map-area" class="space-y-4 flex-grow custom-scroll overflow-y-auto pr-1">
+                    <div id="node-1" class="bg-slate-800/50 p-3 rounded-lg border border-slate-700 min-h-[100px]">
+                        <span class="text-[9px] text-sky-400 font-bold block mb-2">Worker_A</span>
+                        <div class="results space-y-1"></div>
+                    </div>
+                    <div id="node-2" class="bg-slate-800/50 p-3 rounded-lg border border-slate-700 min-h-[100px]">
+                        <span class="text-[9px] text-sky-400 font-bold block mb-2">Worker_B</span>
+                        <div class="results space-y-1"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phase 3: Shuffle -->
+            <div id="phase-3" class="phase-card glass rounded-2xl p-5 h-[400px] relative overflow-hidden flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-sm font-bold uppercase text-slate-500">3. Shuffle</h3>
+                    <p class="text-[10px] text-slate-400 mt-1 uppercase tracking-wider">Intermediate Transfer</p>
+                </div>
+                <div id="shuffle-area" class="space-y-2 flex-grow custom-scroll overflow-y-auto"></div>
+                <div class="absolute inset-0 shimmer opacity-0" id="shimmer"></div>
+            </div>
+
+            <!-- Phase 4: Reduce -->
+            <div id="phase-4" class="phase-card glass rounded-2xl p-5 h-[400px] flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-sm font-bold uppercase text-slate-500">4. Reduce</h3>
+                    <p class="text-[10px] text-slate-400 mt-1 uppercase tracking-wider">Final Aggregation</p>
+                </div>
+                <div id="reduce-output" class="space-y-2 flex-grow custom-scroll overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- BOTTOM SECTION: Execution Insights (Separated Column) -->
+        <div class="glass rounded-[2rem] p-8 border-slate-800">
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-sky-500/10 flex items-center justify-center text-sky-400">
+                        <i class="fas fa-microchip"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-lg">Execution Insights</h2>
+                        <p class="text-xs text-slate-500 uppercase tracking-widest">Process Logic & Technical Details</p>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] text-slate-500 uppercase font-bold mb-1">Overall Progress</div>
+                    <div class="w-48 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div id="mainProgress" class="bg-sky-500 h-full w-0 transition-all duration-500"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <!-- Step 1 Logic -->
+                <div id="info-1" class="insight-box insight-inactive p-4 rounded-xl">
+                    <h4 class="text-xs font-bold text-sky-400 uppercase mb-2">01. Partitioning</h4>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        HDFS InputFormat divides raw data into <b>logical splits</b>. Each split is typically assigned to one Mapper, promoting parallel processing across the cluster nodes.
+                    </p>
+                </div>
+
+                <!-- Step 2 Logic -->
+                <div id="info-2" class="insight-box insight-inactive p-4 rounded-xl">
+                    <h4 class="text-xs font-bold text-sky-400 uppercase mb-2">02. Map Function</h4>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        The Map function iterates over text lines, emitting intermediate <b>(Key, Value)</b> pairs. Here, we tag every unique word with a value of 1.
+                    </p>
+                </div>
+
+                <!-- Step 3 Logic -->
+                <div id="info-3" class="insight-box insight-inactive p-4 rounded-xl">
+                    <h4 class="text-xs font-bold text-sky-400 uppercase mb-2">03. Grouping</h4>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        The <b>Shuffle Phase</b> sorts and groups identical keys. It ensures all values for "Apple" reach the same Reducer, even if they originated from different Mappers.
+                    </p>
+                </div>
+
+                <!-- Step 4 Logic -->
+                <div id="info-4" class="insight-box insight-inactive p-4 rounded-xl">
+                    <h4 class="text-xs font-bold text-sky-400 uppercase mb-2">04. Reduction</h4>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        The Reducer aggregates the grouped list. By summing the 1s, we arrive at the final word frequency, which is then committed to the output HDFS directory.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Logs -->
+        <div class="mt-6 glass rounded-2xl p-4 border-slate-800">
+            <div id="logs" class="h-16 overflow-y-auto text-[10px] font-mono text-slate-500 space-y-1 custom-scroll">
+                <div>[SYSTEM] Cluster initialized. Awaiting job submission...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        
+        function addLog(msg) {
+            const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'});
+            const logEl = document.getElementById('logs');
+            logEl.innerHTML += `<div><span class="text-slate-700">[${time}]</span> ${msg}</div>`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function updateInsights(step) {
+            for(let i=1; i<=4; i++) {
+                document.getElementById(`info-${i}`).classList.remove('insight-active');
+                document.getElementById(`info-${i}`).classList.add('insight-inactive');
+            }
+            const active = document.getElementById(`info-${step}`);
+            active.classList.replace('insight-inactive', 'insight-active');
+            document.getElementById('mainProgress').style.width = (step * 25) + "%";
+        }
+
+        async function executeJob() {
+            const input = document.getElementById('inputData').value || "cloud data hadoop cloud computing data";
+            const words = input.toLowerCase().split(/\s+/).filter(w => w);
+            const runBtn = document.getElementById('runBtn');
+            
+            runBtn.disabled = true;
+            addLog(`Job started with ${words.length} tokens.`);
+
+            // Reset UI
+            document.querySelectorAll('.results, #hdfs-blocks, #shuffle-area, #reduce-output').forEach(el => el.innerHTML = '');
+            document.querySelectorAll('.phase-card').forEach(el => el.classList.remove('phase-active'));
+            
+            // Step 1: Split
+            updateInsights(1);
+            document.getElementById('phase-1').classList.add('phase-active');
+            addLog("Step 1: Partitioning data blocks.");
+            
+            const mid = Math.ceil(words.length / 2);
+            const blocks = [words.slice(0, mid), words.slice(mid)];
+            for(let i=0; i<2; i++) {
+                const b = document.createElement('div');
+                b.className = 'bg-slate-800 p-2 rounded text-[10px] border border-slate-700 data-packet';
+                b.innerText = `Block_${i}: ` + blocks[i].join(', ');
+                document.getElementById('hdfs-blocks').appendChild(b);
+                await wait(600);
+            }
+
+            // Step 2: Map
+            updateInsights(2);
+            document.getElementById('phase-1').classList.remove('phase-active');
+            document.getElementById('phase-2').classList.add('phase-active');
+            addLog("Step 2: Map nodes generating intermediate keys.");
+            
+            for(let i=0; i<Math.max(blocks[0].length, blocks[1].length); i++) {
+                if(blocks[0][i]) addPill('node-1', `(${blocks[0][i]}, 1)`);
+                if(blocks[1][i]) addPill('node-2', `(${blocks[1][i]}, 1)`);
+                await wait(300);
+            }
+
+            // Step 3: Shuffle
+            updateInsights(3);
+            document.getElementById('phase-2').classList.remove('phase-active');
+            document.getElementById('phase-3').classList.add('phase-active');
+            addLog("Step 3: Sorting and shuffling over network.");
+            
+            document.getElementById('shimmer').classList.replace('opacity-0', 'opacity-100');
+            const counts = {}; words.forEach(w => counts[w] = (counts[w] || 0) + 1);
+            for(let word of Object.keys(counts)) {
+                const p = document.createElement('div');
+                p.className = 'data-packet bg-purple-500/10 text-purple-300 border border-purple-500/20 px-3 py-1.5 rounded';
+                p.innerText = `${word}: [${Array(counts[word]).fill(1).join(',')}]`;
+                document.getElementById('shuffle-area').appendChild(p);
+                await wait(400);
+            }
+
+            // Step 4: Reduce
+            updateInsights(4);
+            document.getElementById('phase-3').classList.remove('phase-active');
+            document.getElementById('phase-4').classList.add('phase-active');
+            addLog("Step 4: Aggregating sums in Reducers.");
+            
+            document.getElementById('shimmer').classList.replace('opacity-100', 'opacity-0');
+            for(let [word, count] of Object.entries(counts)) {
+                const d = document.createElement('div');
+                d.className = 'data-packet bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-2 rounded-lg flex justify-between';
+                d.innerHTML = `<span>${word}</span> <b>${count}</b>`;
+                document.getElementById('reduce-output').appendChild(d);
+                await wait(500);
+            }
+            
+            addLog("Job completed successfully.");
+            runBtn.disabled = false;
+        }
+
+        function addPill(id, txt) {
+            const d = document.createElement('div');
+            d.className = "data-packet bg-sky-500/10 text-sky-400 border border-sky-500/20 px-2 py-1 rounded text-center";
+            d.innerText = txt;
+            document.querySelector(`#${id} .results`).appendChild(d);
+        }
+    </script>
+</body>
+</html>
